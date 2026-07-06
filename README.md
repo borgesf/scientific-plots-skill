@@ -52,11 +52,6 @@ The skill activates automatically when you ask Claude to review or improve scien
 ## Verify Python Examples
 
 ```bash
-export MPLCONFIGDIR=/tmp/scientific-plot-mpl
-export XDG_CACHE_HOME=/tmp/scientific-plot-cache
-export PYTHONDONTWRITEBYTECODE=1
-mkdir -p "$MPLCONFIGDIR" "$XDG_CACHE_HOME"
-
 python examples/python_scientific_plot_example.py
 python examples/python_residual_image_example.py
 ```
