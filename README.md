@@ -34,22 +34,9 @@ Install Python dependencies:
 python -m pip install matplotlib numpy
 ```
 
-## Use
+## Release ZIP
 
-Zip the folder itself and upload it as a Claude custom skill. The behavior is defined in `SKILL.md`; helper scripts and examples are optional reusable assets.
-
-Run this from inside the `scientific-plot` folder. The first command moves to the parent directory so the zip preserves the required `scripts/`, `examples/`, and `references/` subfolders.
-
-```bash
-cd ..
-zip -r scientific-plot.zip scientific-plot \
-  -x "*/__pycache__/*" \
-     "*/.DS_Store" \
-     "scientific-plot/.gitignore" \
-     "scientific-plot/figures/*" \
-     "*.zip"
-unzip -l scientific-plot.zip | head
-```
+Use the prebuilt `scientific-plot.zip` file from the latest GitHub release. It contains the required `SKILL.md`, `scripts/`, `examples/`, and `references/` files in the correct folder layout for Claude Skills.
 
 ## Install in Claude
 
