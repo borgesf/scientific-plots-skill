@@ -4,6 +4,8 @@ function outputFiles = scientific_plot_style(ax, opts)
 % scientific_plot_style(gca)
 % scientific_plot_style(gca, 'FontSize', 12, 'LineWidth', 1.5)
 % outputFiles = scientific_plot_style(gca, 'ExportStem', 'figures/result')
+% MarkerSize applies only to scatter plots with uniform marker areas.
+% Per-point SizeData is preserved because it may encode a scientific quantity.
 
 arguments
     ax matlab.graphics.axis.Axes = gca
@@ -53,7 +55,11 @@ lineChildren = findobj(ax, 'Type', 'Line');
 set(lineChildren, 'LineWidth', max(opts.LineWidth, 1.5));
 
 scatterChildren = findobj(ax, 'Type', 'Scatter');
-set(scatterChildren, 'SizeData', opts.MarkerSize);
+for idx = 1:numel(scatterChildren)
+    if numel(scatterChildren(idx).SizeData) <= 1
+        scatterChildren(idx).SizeData = opts.MarkerSize;
+    end
+end
 
 if opts.EqualAspect
     axis(ax, 'equal');
