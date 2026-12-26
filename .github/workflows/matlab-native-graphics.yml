@@ -1,0 +1,107 @@
+name: One-off MATLAB native graphics verification
+
+# This runs only when the explicitly approved temporary branch is pushed.
+# No default-branch trigger, schedule, credentials, or publishing step.
+on:
+  push:
+    branches:
+      - ci/matlab-graphics-validation
+
+permissions:
+  contents: read
+
+concurrency:
+  group: matlab-graphics-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: scientific-plots-skill
+            commit: 7ccd7084186111fd418f6f598cffe76ef596501d
+          - project: L1xL2
+            commit: d0c7504bdde66f8ce6fbb4211aaa3f877ea2907e
+          - project: GPSplots
+            commit: fc9cbbfe6799fc885315a4f7a60d69275296ed85
+    env:
+      MATLAB_NATIVE_PROJECT: ${{ matrix.project }}
+      MATLAB_NATIVE_SOURCE: ${{ github.workspace }}/project
+      MATLAB_NATIVE_DEPS: ${{ github.workspace }}/dependencies
+    steps:
+      - name: Checkout validation harness
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          path: harness
+      - name: Checkout exact public project revision
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: borgesf/${{ matrix.project }}
+          ref: ${{ matrix.commit }}
+          persist-credentials: false
+          path: project
+      - name: Checkout pinned Okada dependency for GPSplots
+        if: matrix.project == 'GPSplots'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: IPGP/deformation-lib
+          ref: 84da881d4c5582525101066bd8697b0abb77587a
+          persist-credentials: false
+          path: dependencies/okada
+      - name: Checkout pinned cmocean dependency for GPSplots
+        if: matrix.project == 'GPSplots'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: chadagreene/cmocean
+          ref: 93461c5d26ddf4b76121ff02888d2f86fa1441e2
+          persist-credentials: false
+          path: dependencies/cmocean
+      - name: Verify source revision and start virtual display
+        run: |
+          set -euo pipefail
+          test "$(git -C project rev-parse HEAD)" = "${{ matrix.commit }}"
+          export MATLAB_NATIVE_EVIDENCE="$RUNNER_TEMP/matlab-graphics-evidence"
+          echo "MATLAB_NATIVE_EVIDENCE=$MATLAB_NATIVE_EVIDENCE" >> "$GITHUB_ENV"
+          mkdir -p "$MATLAB_NATIVE_EVIDENCE"
+          if [[ "$MATLAB_NATIVE_PROJECT" == "GPSplots" ]]; then
+            test "$(git -C dependencies/okada rev-parse HEAD)" = "84da881d4c5582525101066bd8697b0abb77587a"
+            test "$(git -C dependencies/cmocean rev-parse HEAD)" = "93461c5d26ddf4b76121ff02888d2f86fa1441e2"
+            test "$(git hash-object dependencies/okada/okada/okada85.m)" = "e6699ffde4c180220a2e629ac4e01a0f1a3aa8d5"
+            test "$(git hash-object dependencies/cmocean/cmocean.m)" = "61e0702bed7be38ce7fc2ab19c8c4c9d933b4dac"
+          fi
+          printf '%s\n' "${{ matrix.project }} ${{ matrix.commit }}" > "$MATLAB_NATIVE_EVIDENCE/project-revision.txt"
+          sudo apt-get update
+          sudo apt-get install -y xvfb x11-utils poppler-utils librsvg2-bin python3-pil
+          nohup Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp > "$MATLAB_NATIVE_EVIDENCE/xvfb.log" 2>&1 &
+          echo 'DISPLAY=:99' >> "$GITHUB_ENV"
+          for attempt in {1..20}; do
+            if xdpyinfo -display :99 >/dev/null 2>&1; then exit 0; fi
+            sleep 1
+          done
+          echo "Virtual display initialization failed" >&2
+          exit 1
+      - name: Set up licensed MATLAB R2026a
+        uses: matlab-actions/setup-matlab@31e8a613854930ab264642ff7484d4461689f95c # v3
+        with:
+          release: R2026a
+      - name: Run native project graphics checks
+        uses: matlab-actions/run-command@6ae2bf9f18a9a17cac2dea4f3b7c57b15ab36fde # v3
+        timeout-minutes: 15
+        with:
+          command: addpath(fullfile(getenv('GITHUB_WORKSPACE'),'harness','ci')); validate_matlab_graphics
+      - name: Independently render and inspect exported files
+        run: |
+          /usr/bin/python3 harness/ci/inspect_graphics.py
+      - name: Keep validation output and diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: matlab-native-graphics-${{ matrix.project }}
+          path: ${{ runner.temp }}/matlab-graphics-evidence
+          if-no-files-found: warn
+          retention-days: 7
